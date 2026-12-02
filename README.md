@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vallam.AI: Build Skills, Not Agents
 
-## Getting Started
+HP Connect · Activate AI · **Cochin, 16 Dec 2026** · Srinivasan Ramanujam (One Yoto)
 
-First, run the development server:
+A Next.js app that shows Kerala leaders how agentic AI works: **one general agent** (LangGraph) plus a **library of SKILL.md Skills**, with RAG, MCP and human-in-the-loop, and an AI Assistant on **Groq (BYOK)**.
+
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
+# or for the stage: npm run build && npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+No `.env` is needed. Click **Add Groq key** in the navbar and paste a key from console.groq.com. It is stored only in the browser (localStorage) and sent per request. Without a key, the live agent runs in **offline demo mode**: the same LangGraph graph, Skills, RAG and MCP, with a template composer in place of the LLM.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Page flow (presenter order)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **Speaker**: profile, metrics and the Chennai → Jaipur → Cochin tour
+2. **Today's product**: Vallam.AI ("one boat, many oars")
+3. **The Shift**: bespoke agents vs one agent + Skills; the stack; the snake-boat metaphor
+4. **Kerala Lens**: why 7 businesses instead of 1 vertical; who's in the room (CXO/CFO/CTO/MSME)
+5. **RAG · MCP · Orchestration**: animated, Kerala analogies, with an "under the hood" toggle for CTOs
+6. **Skills Library**: real files in `skills/`, the anatomy, and the progressive-disclosure token chart
+7. **Live Agent Studio**: pick a scenario → watch the graph → approve at the HITL gate
+8. **Playbook**: 8 steps, Skill-vs-agent decision, pre-ship checklist, 30-day plan
+9. **Glossary**: 48 terms, 18 flagged critical
+10. **Ask Vallam Guide**: floating Groq chat (bottom right)
 
-## Learn More
+Stage tip: run the **wedding speech** scenario last. No Skill matches it, which shows the gap a new Skill fills.
 
-To learn more about Next.js, take a look at the following resources:
+## Architecture
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+skills/<name>/SKILL.md + references/*.md   ← the expertise (edit these, not code)
+src/lib/skills.ts      parse frontmatter, token estimates (progressive disclosure)
+src/lib/rag.ts         heading-level chunking + BM25 retrieval; keyword router fallback
+src/lib/mcp.ts         8 simulated MCP servers (JSON-RPC tools/call envelopes, SAMPLE data)
+src/lib/agent/graph.ts LangGraph StateGraph:
+  discover(L1) → load_skill(L2) → [retrieve(RAG) ∥ mcp_tools] → compose → validate
+      validate ─fail→ compose (retry)   validate ─high-risk→ human_review (interrupt) → finalize
+src/app/api/agent      streams node updates as NDJSON; resumes HITL via Command({resume})
+src/app/api/chat       Groq streaming chat (BYOK header x-groq-key)
+src/app/api/models     validates the key and lists its models
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Add a Skill:** create `skills/<verb-ing-noun>/SKILL.md` with `name`, `description` and `metadata` (`persona`, `sector`, `risk`, `mcp-tools`, `output-sections`). Restart, and it appears in the library and becomes routable. No code changes are needed, and that is the point.
 
-## Deploy on Vercel
+## Caveats
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- All MCP data is **sample data**. Regulatory notes in `references/` are training summaries; verify them before any business use.
+- The HITL checkpointer is in-memory (`MemorySaver`), so it works for a single local server. Use a persistent checkpointer for multi-instance deployments.
