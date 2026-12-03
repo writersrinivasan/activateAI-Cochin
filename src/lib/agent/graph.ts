@@ -47,7 +47,14 @@ const SECTIONS = ["Recommendation", "Numbers & data", "Actions (next 7 days)", "
 
 export function buildGraph(cfg: LlmConfig) {
   const llm = cfg.apiKey
-    ? new ChatGroq({ apiKey: cfg.apiKey, model: cfg.model || "llama-3.3-70b-versatile", temperature: 0.3, maxTokens: 1400 })
+    ? new ChatGroq({
+        apiKey: cfg.apiKey,
+        model: cfg.model || "llama-3.3-70b-versatile",
+        temperature: 0.3,
+        // Reasoning models think before answering: give them room, and keep the thinking short.
+        maxTokens: /gpt-oss|qwen3|deepseek-r1/i.test(cfg.model ?? "") ? 4096 : 1400,
+        ...(/gpt-oss/i.test(cfg.model ?? "") ? { reasoningEffort: "low" as const } : {}),
+      })
     : null;
 
   const ask = async (system: string, user: string) => {
@@ -183,6 +190,10 @@ export function buildGraph(cfg: LlmConfig) {
         draft = null;
         note = `Groq error (${(e as Error).message.slice(0, 90)}): switched to offline composer`;
       }
+    }
+    if (draft !== null && !draft.trim()) {
+      draft = null;
+      note = "Model returned an empty answer (likely spent its budget reasoning): switched to offline composer";
     }
     draft ??= offlineCompose({ ...s, feedback: s.feedback }, skills);
     return {

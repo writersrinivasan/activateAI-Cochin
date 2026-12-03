@@ -21,7 +21,10 @@ export function Assistant() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs]);
+  useEffect(() => {
+    // Braces matter: newer Chrome returns a Promise from scrollIntoView, and an effect must return nothing or a cleanup.
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs]);
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
@@ -29,15 +32,19 @@ export function Assistant() {
     setMsgs([...history, { role: "assistant", content: "" }]);
     setInput("");
     setBusy(true);
+    const replace = (content: string) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content }]);
     try {
+      // Don't send earlier error notices back to the model.
+      const clean = history.filter((m) => m.content.trim() && !m.content.startsWith("⚠️"));
       const r = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json", "x-groq-key": apiKey },
-        body: JSON.stringify({ messages: history, model }),
+        body: JSON.stringify({ messages: clean, model }),
+        signal: AbortSignal.timeout(60_000),
       });
       if (!r.ok) {
         const j = await r.json().catch(() => ({ error: r.statusText }));
-        setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: `⚠️ ${j.error}` }]);
+        replace(`⚠️ ${j.error}`);
       } else {
         const reader = r.body!.getReader();
         const dec = new TextDecoder();
@@ -46,9 +53,15 @@ export function Assistant() {
           const { done, value } = await reader.read();
           if (done) break;
           acc += dec.decode(value, { stream: true });
-          setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: acc }]);
+          if (acc) replace(acc);
         }
+        if (!acc.trim()) replace("⚠️ No answer came back. Please try again, or pick `llama-3.3-70b-versatile` in settings.");
       }
+    } catch (e) {
+      const err = e as Error;
+      replace(err.name === "TimeoutError"
+        ? "⚠️ Groq took longer than 60 seconds. Try again, or switch to `llama-3.3-70b-versatile` (fastest for live sessions)."
+        : `⚠️ ${err.message}`);
     } finally {
       setBusy(false);
     }
